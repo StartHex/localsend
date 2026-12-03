@@ -5,18 +5,28 @@ import 'package:flutter/material.dart';
 import 'package:localsend_app/config/init.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/pages/activity_page.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
+import 'package:localsend_app/util/activity_l10n.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
+String _tabLabel(BuildContext context, HomeTab tab) {
+  if (tab == HomeTab.activity) {
+    return activityText(context, '往来', 'Activity');
+  }
+  return tab.label;
+}
+
 enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
+  activity(Icons.chat_bubble_outline),
   settings(Icons.settings)
   ;
 
@@ -30,6 +40,8 @@ enum HomeTab {
         return t.receiveTab.title;
       case HomeTab.send:
         return t.sendTab.title;
+      case HomeTab.activity:
+        return 'Activity'; // localized via activityText in the navigation widgets
       case HomeTab.settings:
         return t.settingsTab.title;
     }
@@ -130,7 +142,7 @@ class _HomePageState extends State<HomePage> with Refena {
                     destinations: HomeTab.values.map((tab) {
                       return NavigationRailDestination(
                         icon: Icon(tab.icon),
-                        label: Text(tab.label),
+                        label: Text(_tabLabel(context, tab)),
                       );
                     }).toList(),
                   ),
@@ -145,6 +157,7 @@ class _HomePageState extends State<HomePage> with Refena {
                           children: const [
                             ReceiveTab(),
                             SendTab(),
+                            ActivityPage(),
                             SettingsTab(),
                           ],
                         ),
@@ -174,7 +187,7 @@ class _HomePageState extends State<HomePage> with Refena {
                     selectedIndex: vm.currentTab.index,
                     onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
                     destinations: HomeTab.values.map((tab) {
-                      return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
+                      return NavigationDestination(icon: Icon(tab.icon), label: _tabLabel(context, tab));
                     }).toList(),
                   )
                 : null,
