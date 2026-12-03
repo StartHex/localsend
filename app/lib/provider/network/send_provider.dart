@@ -13,6 +13,7 @@ import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/provider/transfer_entries_provider.dart';
 import 'package:localsend_app/util/message_preview.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
@@ -643,6 +644,39 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     }
   }
 
+  /// Records one outgoing file/message in the activity history.
+  void _recordTransfer({
+    required String sessionId,
+    required String fileId,
+    required SendSessionState sessionState,
+    required bool success,
+  }) {
+    final sendingFile = state[sessionId]?.files[fileId];
+    if (sendingFile == null) {
+      return;
+    }
+    final file = sendingFile.file;
+    final target = sessionState.target;
+    unawaited(
+      ref.redux(transferEntriesProvider).dispatchAsync(
+            AddTransferEntryAction(
+              TransferEntry(
+                id: const Uuid().v4(),
+                outgoing: true,
+                peerAlias: target.alias,
+                peerIp: target.ip,
+                fileName: file.fileName,
+                fileTypeIndex: file.fileType.index,
+                fileSize: file.size,
+                isMessage: file.fileType == FileType.text,
+                success: success,
+                timestamp: DateTime.now(),
+              ),
+            ),
+          ),
+    );
+  }
+
   /// Sends the given [files] as one isolate task.
   /// The isolate iterates through the list and reports the state of each file
   /// via [HttpUploadEvent]s.
@@ -720,9 +754,21 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
                 );
             _updateForegroundServiceProgress(sessionId);
             ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.finished);
+            _recordTransfer(
+              sessionId: sessionId,
+              fileId: event.fileId,
+              sessionState: sessionState,
+              success: true,
+            );
           case HttpUploadFileFailedEvent():
             _logger.warning('Error while sending file ${state[sessionId]?.files[event.fileId]?.file.fileName}: ${event.error}');
             ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.failed);
+            _recordTransfer(
+              sessionId: sessionId,
+              fileId: event.fileId,
+              sessionState: sessionState,
+              success: false,
+            );
             state = state.updateSession(
               sessionId: sessionId,
               state: (s) => s?.withFileError(event.fileId, event.error),
