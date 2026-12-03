@@ -45,9 +45,19 @@ jobs:
         working-directory: app/ios
         run: pod install
 
-      - name: Build unsigned IPA
+      - name: Build unsigned archive
         working-directory: app
         run: flutter build ipa --release --no-codesign
+
+      - name: Package unsigned IPA
+        working-directory: app
+        run: |
+          VERSION=$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' pubspec.yaml)
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -q -r "LocalSend-${VERSION}-unsigned.ipa" Payload
+          ls -lh *.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v6
