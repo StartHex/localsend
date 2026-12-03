@@ -94,7 +94,12 @@ class ActivityPage extends StatelessWidget {
                   _ConversationTile(
                     peerAlias: conversation.key,
                     entries: conversation.value,
-                    onTap: () => context.push(() => ActivityChatPage(peerAlias: conversation.key)),
+                    onTap: () {
+                      final peerIp = conversation.value
+                          .map((e) => e.peerIp)
+                          .firstWhere((ip) => ip != null && ip.isNotEmpty, orElse: () => null);
+                      context.push(() => ActivityChatPage(peerAlias: conversation.key, peerIp: peerIp));
+                    },
                   ),
               ],
             ),
