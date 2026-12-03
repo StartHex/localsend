@@ -1,0 +1,58 @@
+name: Build iOS IPA (unsigned)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.41.9"
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          targets: aarch64-apple-ios
+
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          rustc --version
+          rustup target list --installed
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: CocoaPods install
+        working-directory: app/ios
+        run: pod install
+
+      - name: Build unsigned IPA
+        working-directory: app
+        run: flutter build ipa --release --no-codesign
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: localsend-unsigned-ipa
+          path: app/build/ios/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 30
