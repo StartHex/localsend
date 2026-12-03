@@ -88,6 +88,7 @@ class ActivitySendService {
           target: device,
           files: [file],
           background: true,
+          peerAliasOverride: alias,
         );
     return true;
   }
@@ -109,6 +110,7 @@ class ActivitySendService {
           target: device,
           files: files,
           background: true,
+          peerAliasOverride: alias,
         );
     return true;
   }
