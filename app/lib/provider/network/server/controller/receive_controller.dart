@@ -22,6 +22,7 @@ import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/provider/transfer_entries_provider.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
@@ -165,6 +166,7 @@ class ReceiveController {
     final message = server.getState().session?.message;
     if (message != null) {
       // Message already received
+      final receivedSession = server.getState().session!;
       await server.ref
           .redux(receiveHistoryProvider)
           .dispatchAsync(
@@ -176,8 +178,26 @@ class ReceiveController {
               savedToGallery: false,
               isMessage: true,
               fileSize: utf8.encode(message).length,
-              senderAlias: server.getState().session!.senderAlias,
+              senderAlias: receivedSession.senderAlias,
               timestamp: DateTime.now().toUtc(),
+            ),
+          );
+      await server.ref
+          .redux(transferEntriesProvider)
+          .dispatchAsync(
+            AddTransferEntryAction(
+              TransferEntry(
+                id: const Uuid().v4(),
+                outgoing: false,
+                peerAlias: receivedSession.senderAlias,
+                peerIp: receivedSession.sender.ip,
+                fileName: message,
+                fileTypeIndex: FileType.text.index,
+                fileSize: utf8.encode(message).length,
+                isMessage: true,
+                success: true,
+                timestamp: DateTime.now(),
+              ),
             ),
           );
     }
@@ -366,6 +386,24 @@ class ReceiveController {
               fileSize: receivingFile.file.size,
               senderAlias: receiveState.senderAlias,
               timestamp: DateTime.now().toUtc(),
+            ),
+          );
+      await server.ref
+          .redux(transferEntriesProvider)
+          .dispatchAsync(
+            AddTransferEntryAction(
+              TransferEntry(
+                id: fileId,
+                outgoing: false,
+                peerAlias: receiveState.senderAlias,
+                peerIp: receiveState.sender.ip,
+                fileName: receivingFile.desiredName!,
+                fileTypeIndex: fileType.index,
+                fileSize: receivingFile.file.size,
+                isMessage: false,
+                success: true,
+                timestamp: DateTime.now(),
+              ),
             ),
           );
     } else {
