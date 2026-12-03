@@ -5,8 +5,8 @@ import 'package:localsend_app/provider/selection/selected_sending_files_provider
 import 'package:localsend_app/provider/transfer_entries_provider.dart';
 import 'package:localsend_app/util/activity_l10n.dart';
 import 'package:localsend_app/util/native/file_picker.dart';
-import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/dialogs/add_file_dialog.dart';
+import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_isolates/model/file_type.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:refena_flutter/refena_flutter.dart';
