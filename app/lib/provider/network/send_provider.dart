@@ -61,6 +61,16 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
   /// Session ID -> Cancel token
   final _prepareUploadCancelTokens = <String, rust_cancel.RsCancellationToken>{};
 
+  /// When a send is started from the Activity conversation page we must record
+  /// the outgoing entry under the *conversation's* alias, which can differ from
+  /// the resolved device alias (e.g. a favorite with a custom display name).
+  /// Session ID -> peer alias override.
+  final _sessionPeerAliasOverrides = <String, String>{};
+
+  /// Guards against recording the same outgoing file twice (once from the
+  /// prepare step and once from the upload event stream).
+  final _recordedTransferKeys = <String>{};
+
   @override
   Map<String, SendSessionState> init() {
     return {};
@@ -91,11 +101,15 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     required Device target,
     required List<CrossFile> files,
     required bool background,
+    String? peerAliasOverride,
   }) async {
     // Pinned to the device the user picked, so the request is not sent at all
     // if someone else answers on that address.
     final client = ref.read(httpProvider).pinnedTo(target.fingerprint);
     final sessionId = _uuid.v4();
+    if (peerAliasOverride != null) {
+      _sessionPeerAliasOverrides[sessionId] = peerAliasOverride;
+    }
     final createChecksums = ref.read(settingsProvider).createChecksums;
 
     // The ids are assigned upfront, so the checksums calculated below
@@ -411,6 +425,22 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     }
 
     if (fileMap.isEmpty) {
+      // receiver has nothing selected -- this is also the normal path for text
+      // messages: the receiver shows the message and answers 204 without ever
+      // downloading the file. The upload event stream never runs here, so record
+      // the outgoing entries now (otherwise messages never appear in Activity).
+      final prepareState = state[sessionId];
+      if (prepareState != null && isMessageRequestOf(prepareState.files.values.map((f) => f.file))) {
+        for (final sendingFile in prepareState.files.values) {
+          _recordTransfer(
+            sessionId: sessionId,
+            fileId: sendingFile.file.id,
+            sessionState: prepareState,
+            success: true,
+          );
+        }
+      }
+
       // receiver has nothing selected
       state = state.updateSession(
         sessionId: sessionId,
@@ -652,6 +682,12 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     required SendSessionState sessionState,
     required bool success,
   }) {
+    // A message can be recorded both at the prepare step (204 / read-and-close)
+    // and from the upload event stream. Keep only the first record per file.
+    final dedupKey = '$sessionId:$fileId';
+    if (!_recordedTransferKeys.add(dedupKey)) {
+      return;
+    }
     // Use the snapshot captured at send start: in background mode the session
     // may already be removed from `state` by the time this runs.
     final sendingFile = sessionState.files[fileId];
@@ -660,18 +696,25 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     }
     final file = sendingFile.file;
     final target = sessionState.target;
+    // Use the conversation alias when the send was started from the Activity
+    // page, so the entry lands in the exact conversation the user is looking at.
+    final peerAlias = _sessionPeerAliasOverrides[sessionId] ?? target.alias;
+    final isMessage = isMessageRequestOf([file]);
+    // Show the actual message text for inline messages; keep the file name for
+    // everything else (matches how the receiver side stores messages).
+    final displayName = isMessage ? (file.preview ?? file.fileName) : file.fileName;
     unawaited(
       ref.redux(transferEntriesProvider).dispatchAsync(
             AddTransferEntryAction(
               TransferEntry(
                 id: const Uuid().v4(),
                 outgoing: true,
-                peerAlias: target.alias,
+                peerAlias: peerAlias,
                 peerIp: target.ip,
-                fileName: file.fileName,
+                fileName: displayName,
                 fileTypeIndex: file.fileType.index,
                 fileSize: file.size,
-                isMessage: file.fileType == FileType.text,
+                isMessage: isMessage,
                 success: success,
                 timestamp: DateTime.now(),
               ),
@@ -893,6 +936,8 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     TransferNotification.stop(sessionId);
     _hashCancelTokens.remove(sessionId)?.cancel();
     _prepareUploadCancelTokens.remove(sessionId)?.cancel();
+    _sessionPeerAliasOverrides.remove(sessionId);
+    _recordedTransferKeys.removeWhere((key) => key.startsWith('$sessionId:'));
     state = state.removeSession(ref, sessionId);
     if (sessionState.status == SessionStatus.finished && ref.read(settingsProvider).sendMode == SendMode.single) {
       // clear selected files
