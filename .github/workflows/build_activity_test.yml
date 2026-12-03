@@ -42,7 +42,8 @@ jobs:
 
       - name: Analyze
         working-directory: app
-        run: flutter analyze || echo "ANALYZE_HAD_ISSUES"
+        continue-on-error: true
+        run: flutter analyze
 
       - name: Compile for Windows
         working-directory: app
