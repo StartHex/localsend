@@ -652,7 +652,9 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     required SendSessionState sessionState,
     required bool success,
   }) {
-    final sendingFile = state[sessionId]?.files[fileId];
+    // Use the snapshot captured at send start: in background mode the session
+    // may already be removed from `state` by the time this runs.
+    final sendingFile = sessionState.files[fileId];
     if (sendingFile == null) {
       return;
     }
